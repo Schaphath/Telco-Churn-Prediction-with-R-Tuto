@@ -1,0 +1,310 @@
+---
+title: "Churn-Prédiction"
+format: html
+editor: visual
+---
+
+```{r, message=FALSE, warning=FALSE}
+## Import libraries 
+library(tidyverse)
+library(dlookr)
+library(DataExplorer)
+library(flextable)
+library(questionr)
+library(dummy)
+library(here)
+
+```
+
+```{r}
+# import data 
+
+path.chrun <- here::here("data", "raw")
+churn <- read.csv(paste(path.chrun, "Telco-Customer-Churn.csv", sep = "/"), header = T)
+
+```
+
+
+```{r}
+##===========================##
+## Pretraitement de donnéess ##
+##===========================##
+
+# Inspection des données 
+churn |> 
+  dlookr::diagnose() |> 
+  flextable()
+
+```
+
+```{r}
+# Transformer la variable cible 
+churn$Churn <- 
+  ifelse(churn$Churn == "Yes", 1, 0) 
+
+churn$Churn <- as.factor(churn$Churn)
+
+```
+
+
+```{r}
+# Suppression De l'ID client (inutile dans cette analyse)
+churn <- churn |> select(-customerID) |> 
+  mutate(SeniorCitizen = as.character(churn$SeniorCitizen))
+
+```
+
+
+
+```{r, message=FALSE}
+# Données manquantes 
+churn |> naniar::gg_miss_var() # La variable TotalCharges contient 11 NA (0.16%)
+```
+
+
+
+
+
+```{r}
+# Combien de clients churn ces dernier mois ? 
+freq(churn$Churn) # 26.5% des clients ont résilié lors contrat au cours des derniers mois. 
+
+```
+
+
+```{r}
+# Quelles sont les caractériqtiques des ces clients ? 
+churn |> 
+  select(-Churn) |> 
+  dlookr::diagnose_category() |> 
+  flextable()
+
+```
+
+
+```{r}
+# Ici on va se concentrer sur ceux qui ont un service internet 
+churn <- churn |> filter(InternetService != "No")
+```
+
+
+
+```{r}
+# Diagnostique variable numérique 
+churn |> diagnose_numeric() |> 
+  flextable()
+```
+
+
+```{r}
+churn |> 
+  dlookr::correlate()
+
+```
+
+
+```{r, message=FALSE, warning=FALSE}
+churn |> select(- Churn) |> 
+  dlookr::plot_correlate()
+
+```
+
+
+```{r}
+churn <- churn |> 
+  select(-TotalCharges)
+```
+
+
+```{r}
+churn |> 
+  DataExplorer::plot_bar()
+```
+
+```{r, message=FALSE, warning=FALSE}
+churn |> 
+  DataExplorer::plot_bar(by = "Churn")
+```
+
+
+```{r}
+churn |> 
+  DataExplorer::plot_boxplot(by="Churn")
+
+```
+
+
+
+```{r, message=FALSE, warning=FALSE}
+library(ggstatsplot)
+library(purrr)
+
+analyse_qualitatives <- function(data, target) {
+  
+  vars_quali <- data %>%
+    select(where(~ is.factor(.) | is.character(.))) %>%
+    names()
+  
+  vars_quali <- setdiff(vars_quali, target)
+  
+  
+  plots <- map(vars_quali, function(var) {
+    ggbarstats(
+      data = data,
+      x = !!sym(target),
+      y = !!sym(var),
+      label = "both"
+    )
+  })
+  
+  return(plots)
+}
+
+```
+
+```{r}
+plots <- analyse_qualitatives(churn, "Churn")
+plots
+
+```
+
+
+```{r}
+analyse_quantitatives <- function(data, target) {
+  
+  vars_quant <- data %>%
+    select(where(~ is.integer(.) | is.double(.))) %>%
+    names()
+  
+  vars_quant <- setdiff(vars_quant, target)
+  
+  
+  plots <- map(vars_quant, function(var) {
+    ggbetweenstats(
+      data = data,
+      x = !!sym(target),
+      y = !!sym(var),
+      type = "np"
+    )
+  })
+  
+  return(plots)
+}
+ 
+```
+
+```{r}
+plots_quant <- analyse_quantitatives(churn, "Churn")
+plots_quant
+
+```
+
+```{r}
+# Préparation des données 
+
+churn_clean <- churn |> 
+  select(-c(gender, PhoneService, MultipleLines,
+            StreamingTV, StreamingMovies, MonthlyCharges))
+
+```
+
+
+```{r}
+reg_model <- glm(Churn~., data = churn_clean, family = "binomial")
+
+summary(reg_model)
+
+```
+
+```{r}
+step(reg_model)
+```
+
+
+
+```{r}
+churn_ml <- churn_clean |> select(Churn, SeniorCitizen , Dependents , tenure , InternetService , 
+    OnlineSecurity , OnlineBackup , TechSupport , Contract , 
+    PaperlessBilling , PaymentMethod)
+
+```
+
+
+```{r}
+
+recode_yes_no <- function(data) {
+  
+  data %>%
+    mutate(
+      across(
+        where(~ is.character(.) | is.factor(.)),
+        ~ if (all(na.omit(unique(.)) %in% c("Yes", "No"))) {
+            ifelse(. == "Yes", 1, 0)
+          } else {
+            .
+          }
+      )
+    )
+}
+
+```
+
+
+```{r}
+churn_ml_clean <- recode_yes_no(data=churn_ml)
+```
+
+
+```{r}
+churn_ml_clean$SeniorCitizen <- as.integer(churn_ml_clean$SeniorCitizen)
+```
+
+
+```{r}
+churn_ml_clean <- churn_ml_clean |> 
+  mutate(
+    FibreOptic = ifelse(InternetService=="Fiber optic", 1, 0)
+  ) |>  select(-InternetService)
+```
+
+
+```{r, message=FALSE, warning=FALSE}
+
+library(fastDummies)
+
+create_dummies <- function(data, variables) {
+  
+  fastDummies::dummy_cols(
+    data,
+    select_columns = variables,
+    remove_first_dummy = TRUE,   
+    remove_selected_columns = TRUE
+  )
+}
+
+```
+
+
+```{r}
+churn_final <- create_dummies(data=churn_ml_clean, variables = c("Contract", "PaymentMethod"))
+
+```
+
+
+```{r}
+churn_final <- churn_final |> rename(
+ "Contract_One_year" = "Contract_One year", 
+ "Contract_Two_year" = "Contract_Two year", 
+ "PaymentMethod_Electronic_check" = "PaymentMethod_Electronic check", 
+ "PaymentMethod_Credit_card" = "PaymentMethod_Credit card (automatic)",
+ "PaymentMethod_Mailed_check" = "PaymentMethod_Mailed check"
+)
+```
+
+
+```{r}
+path.save <- here::here("data", "process")
+write.csv(churn_final, paste(path.save, "churn_final.csv", sep = "/"), row.names = F)
+
+```
+
