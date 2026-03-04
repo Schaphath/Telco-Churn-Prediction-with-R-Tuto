@@ -4,8 +4,7 @@ format: html
 editor: visual
 ---
 
-
-### Import packages & Data 
+### Import packages & Data
 
 ```{r, message=FALSE, warning=FALSE}
 ## Import libraries 
@@ -75,15 +74,12 @@ churn |>
 
 ```
 
-
-
 ```{r}
 # Dagnose numerical variables  
 churn |> diagnose_numeric() |> 
   flextable()
 
 ```
-
 
 ```{r}
 
@@ -95,22 +91,22 @@ churn |>
 ```{r}
 churn |> 
   DataExplorer::plot_histogram()
-```
 
+```
 
 ```{r}
 # Client avec tenure <= 0 
 churn |> filter(tenure<=0) |> 
   flextable()
+
 ```
 
 ```{r}
 # Supprimer les tenure <=0
 churn <- churn |> 
   filter(tenure !=0)
+
 ```
-
-
 
 ```{r}
 # Coefficient de correlation 
@@ -148,15 +144,12 @@ ggplot(data = churn) +
   geom_point()
 ```
 
-
-
 ```{r}
 # Supp TotalCharges
 churn <- churn |>
   select(-TotalCharges)
 
 ```
-
 
 ```{r}
 # Variable tenure en années 
@@ -173,14 +166,12 @@ churn <- churn %>%
 
 ```
 
-
 ```{r}
 # Suppromer churn 
 churn <- churn |> 
   select(-tenure)
 
 ```
-
 
 ```{r}
 # Description variables catégorielles 
@@ -196,7 +187,6 @@ churn |>
 
 ```
 
-
 ```{r, message=FALSE, warning=FALSE}
 #  Variables numériques vs Target
 churn |> select(MonthlyCharges, Churn) |> 
@@ -204,9 +194,7 @@ churn |> select(MonthlyCharges, Churn) |>
 
 ```
 
-
-
-```{r, message=FALSE, warning=}
+```{r, message=FALSE, warning=FALSE}
 # Créer une variable ServiceSup
 
 ServiceSupVars <- c(
@@ -242,7 +230,6 @@ churn <- churn |>
 
 ```
 
-
 ```{r, message=FALSE, warning=FALSE}
 
 library(ggstatsplot)
@@ -270,7 +257,6 @@ analyse_qualitatives <- function(data, target) {
 }
 
 ```
-
 
 ```{r}
 plots <- analyse_qualitatives(churn, "Churn")
@@ -308,8 +294,6 @@ plots_quant
 
 ```
 
-
-
 ```{r}
 # Préparation des données 
 df <- churn
@@ -319,9 +303,7 @@ churn <- churn |>
 
 ```
 
-
-
-### Preparation données 
+### Preparation données
 
 ```{r}
 
@@ -332,7 +314,6 @@ churn <- churn |>
   ) |>  select(-InternetService)
 
 ```
-
 
 ```{r}
 # Recode variable en 0 et 1 
@@ -353,17 +334,14 @@ recode_yes_no <- function(data) {
 
 ```
 
-
 ```{r}
 churn <- recode_yes_no(data=churn)
 
 ```
 
-
 ```{r}
 churn$SeniorCitizen <- as.integer(churn$SeniorCitizen)
 ```
-
 
 ```{r, message=FALSE, warning=FALSE}
 
@@ -382,17 +360,16 @@ create_dummies <- function(data, variables) {
 ```
 
 ```{r}
-churn <- create_dummies(data=churn, variables = c("Contract", "PaymentMethod",
-                                                  "AnneeFidelite", "ServiceSup"))
+churn <- create_dummies(data=churn, 
+                        variables = c("Contract", "PaymentMethod",
+                                      "AnneeFidelite", "ServiceSup"))
 
 ```
-
-
 
 ```{r}
 # Rename variables
 churn <- churn |> rename(
-  "Contract_Month_to_month" = "Contract_Month-to-month", 
+ "Contract_Month_to_month" = "Contract_Month-to-month", 
  "Contract_One_year" = "Contract_One year", 
  "Contract_Two_year" = "Contract_Two year", 
  "PaymentMethod_Bank_transfer" = "PaymentMethod_Bank transfer (automatic)",
@@ -411,12 +388,25 @@ churn <- churn |> rename(
 ```
 
 
+```{r}
+reg_log <- glm(Churn ~ ., data = churn, family = "binomial")
+summary(reg_log)
+
+```
+
+
+```{r}
+churn <- churn |> 
+  select(- c(Contract_Two_year, PaymentMethod_Mailed_check, 
+         AnneeFidelite_4, ServiceSup_Yes))
+```
+
 
 ```{r}
 path.save <- here::here("data", "process")
 
-write.csv(churn, 
-          paste(path.save,"churn_final_version2.csv", sep = "/"), 
+write.csv(churn,
+          paste(path.save,"churn_final_version2.csv", sep = "/"),
           row.names = F)
 
 ```
