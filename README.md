@@ -7,7 +7,6 @@ Auteur : @Madiba
 
 
 
-
 ## 📊 Telco Churn Prediction with R
 **Prédiction du churn client** d'un opérateur télécom avec **XGBoost** et **Shiny**.
 Ce projet illustre une approche complète : de l’analyse exploratoire à l’interprétation du modèle en passant par un test d'application Shiny interactive.
