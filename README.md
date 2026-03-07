@@ -1,8 +1,15 @@
 Auteur : @Madiba
 
+[![R](https://img.shields.io/badge/R-276DC3?style=for-the-badge&logo=r&logoColor=white)](https://www.r-project.org/)
+[![Shiny](https://img.shields.io/badge/shiny-276DC3?style=for-the-badge&logo=r-shiny&logoColor=white)](https://shiny.rstudio.com/)
+[![XGBoost](https://img.shields.io/badge/XGBoost-478351?style=for-the-badge&logo=xgboost&logoColor=white)](https://xgboost.readthedocs.io/)
+
+
+
+
 
 ## 📊 Telco Churn Prediction with R
-Prédiction du churn client d’un opérateur télécom à l’aide de l'algorithme XGBoostClassifier.
+**Prédiction du churn client** d'un opérateur télécom avec **XGBoost** et **Shiny**.
 Ce projet illustre une approche complète : de l’analyse exploratoire à l’interprétation du modèle en passant par un test d'application Shiny interactive.
 
 ### Aperçu du projet : 
