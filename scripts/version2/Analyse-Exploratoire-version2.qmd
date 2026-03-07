@@ -1,0 +1,412 @@
+---
+title: "Churn-Prédiction"
+format: html
+editor: visual
+---
+
+### Import packages & Data
+
+```{r, message=FALSE, warning=FALSE}
+## Import libraries 
+library(tidyverse)
+library(dlookr)
+library(DataExplorer)
+library(flextable)
+library(questionr)
+library(dummy)
+library(here)
+
+```
+
+```{r}
+# Path
+path.chrun <- here::here("data", "raw")
+
+# Import data 
+churn <- read.csv(paste(path.chrun, "Telco-Customer-Churn.csv", 
+                        sep = "/"), header = T)
+# Copy data 
+churn_copie <- churn
+
+```
+
+```{r}
+# Dataset inspection 
+churn |> 
+  dlookr::diagnose() |> 
+  flextable()
+
+```
+
+```{r}
+# Recode target 
+churn$Churn <- 
+  ifelse(churn$Churn == "Yes", 1, 0) 
+
+churn$Churn <- as.factor(churn$Churn)
+
+```
+
+```{r}
+# delete ID 
+churn <- churn |> select(-customerID) |> 
+  mutate(SeniorCitizen = as.character(churn$SeniorCitizen))
+
+```
+
+```{r, message=FALSE}
+# Missing data inspection 
+churn |> naniar::gg_miss_var() # La variable TotalCharges contient 11 NA (0.16%)
+```
+
+```{r}
+# Describe target 
+freq(churn$Churn) # 26.5% de churn. 
+
+```
+
+```{r}
+# Describe categorial features
+churn |> 
+  select(-Churn) |> 
+  dlookr::diagnose_category() |> 
+  flextable()
+
+```
+
+```{r}
+# Dagnose numerical variables  
+churn |> diagnose_numeric() |> 
+  flextable()
+
+```
+
+```{r}
+
+churn |> 
+  DataExplorer::plot_density()
+
+```
+
+```{r}
+churn |> 
+  DataExplorer::plot_histogram()
+
+```
+
+```{r}
+# Client avec tenure <= 0 
+churn |> filter(tenure<=0) |> 
+  flextable()
+
+```
+
+```{r}
+# Supprimer les tenure <=0
+churn <- churn |> 
+  filter(tenure !=0)
+
+```
+
+```{r}
+# Coefficient de correlation 
+churn |> 
+  dlookr::correlate()
+
+```
+
+```{r, message=FALSE, warning=FALSE}
+churn |> select(- Churn) |> 
+  dlookr::plot_correlate()
+
+```
+
+```{r}
+# Nuage de points MonthlyCharges vs TotalCharges
+ggplot(data = churn) + 
+  aes(x=MonthlyCharges, y=TotalCharges, colour = Churn) + 
+  geom_point()
+
+```
+
+```{r}
+# Nuage de points tenure vs TotalCharges
+ggplot(data = churn) + 
+  aes(x=tenure, y=TotalCharges, colour = Churn) + 
+  geom_point()
+
+```
+
+```{r}
+# Nuage de points tenure vs MonthlyCharges
+ggplot(data = churn) + 
+  aes(x=tenure, y=MonthlyCharges, colour = Churn) + 
+  geom_point()
+```
+
+```{r}
+# Supp TotalCharges
+churn <- churn |>
+  select(-TotalCharges)
+
+```
+
+```{r}
+# Variable tenure en années 
+churn <- churn %>%
+  mutate(
+    AnneeFidelite = cut(
+      tenure,
+      breaks = c(0, 12, 24, 36, 72),
+      labels = c("1 an", "2 ans", "3 ans", "4 ans"),
+      right = TRUE,
+      include.lowest = TRUE
+    )
+  )
+
+```
+
+```{r}
+# Suppromer churn 
+churn <- churn |> 
+  select(-tenure)
+
+```
+
+```{r}
+# Description variables catégorielles 
+churn |> 
+  DataExplorer::plot_bar()
+
+```
+
+```{r, message=FALSE, warning=FALSE}
+# Variables catégorielles vs Target
+churn |> 
+  DataExplorer::plot_bar(by = "Churn")
+
+```
+
+```{r, message=FALSE, warning=FALSE}
+#  Variables numériques vs Target
+churn |> select(MonthlyCharges, Churn) |> 
+  DataExplorer::plot_boxplot(by="Churn")
+
+```
+
+```{r, message=FALSE, warning=FALSE}
+# Créer une variable ServiceSup
+
+ServiceSupVars <- c(
+  "OnlineSecurity",
+  "OnlineBackup",
+  "DeviceProtection",
+  "TechSupport",
+  "StreamingTV",
+  "StreamingMovies"
+)
+
+# Création de la nouvelle variable
+churn <- churn %>%
+  mutate(
+    ServiceSup = case_when(
+      
+      # Cas 1 : tous = "No internet service"
+      if_all(all_of(ServiceSupVars), ~ . == "No internet service") 
+        ~ "No internet service",
+      
+      # Cas 2 : au moins un = "Yes"
+      if_any(all_of(ServiceSupVars), ~ . == "Yes") 
+        ~ "Yes",
+      
+      # Cas 3 : sinon
+      TRUE ~ "No"
+    )
+  ) 
+
+# Sup les variables ServiceSupVars
+churn <- churn |> 
+  select(-ServiceSupVars)
+
+```
+
+```{r, message=FALSE, warning=FALSE}
+
+library(ggstatsplot)
+library(purrr)
+
+analyse_qualitatives <- function(data, target) {
+  
+  vars_quali <- data %>%
+    select(where(~ is.factor(.) | is.character(.))) %>%
+    names()
+  
+  vars_quali <- setdiff(vars_quali, target)
+  
+  
+  plots <- map(vars_quali, function(var) {
+    ggbarstats(
+      data = data,
+      x = !!sym(target),
+      y = !!sym(var),
+      label = "both"
+    )
+  })
+  
+  return(plots)
+}
+
+```
+
+```{r}
+plots <- analyse_qualitatives(churn, "Churn")
+plots
+
+```
+
+```{r}
+analyse_quantitatives <- function(data, target) {
+  
+  vars_quant <- data %>%
+    select(where(~ is.integer(.) | is.double(.))) %>%
+    names()
+  
+  vars_quant <- setdiff(vars_quant, target)
+  
+  
+  plots <- map(vars_quant, function(var) {
+    ggbetweenstats(
+      data = data,
+      x = !!sym(target),
+      y = !!sym(var),
+      type = "np"
+    )
+  })
+  
+  return(plots)
+}
+ 
+```
+
+```{r}
+plots_quant <- analyse_quantitatives(churn, "Churn")
+plots_quant
+
+```
+
+```{r}
+# Préparation des données 
+df <- churn
+
+churn <- churn |> 
+  select(-c(gender, PhoneService))
+
+```
+
+### Preparation données
+
+```{r}
+
+churn <- churn |> 
+  mutate(
+    FibreOptic = ifelse(InternetService=="Fiber optic", 1, 0), 
+    MultipleLines = ifelse(MultipleLines == "Yes", 1, 0), 
+  ) |>  select(-InternetService)
+
+```
+
+```{r}
+# Recode variable en 0 et 1 
+recode_yes_no <- function(data) {
+  
+  data %>%
+    mutate(
+      across(
+        where(~ is.character(.) | is.factor(.)),
+        ~ if (all(na.omit(unique(.)) %in% c("Yes", "No"))) {
+            ifelse(. == "Yes", 1, 0)
+          } else {
+            .
+          }
+      )
+    )
+}
+
+```
+
+```{r}
+churn <- recode_yes_no(data=churn)
+
+```
+
+```{r}
+churn$SeniorCitizen <- as.integer(churn$SeniorCitizen)
+```
+
+```{r, message=FALSE, warning=FALSE}
+
+library(fastDummies)
+
+create_dummies <- function(data, variables) {
+  
+  fastDummies::dummy_cols(
+    data,
+    select_columns = variables,
+    remove_first_dummy = F,   
+    remove_selected_columns = TRUE
+  )
+}
+
+```
+
+```{r}
+churn <- create_dummies(data=churn, 
+                        variables = c("Contract", "PaymentMethod",
+                                      "AnneeFidelite", "ServiceSup"))
+
+```
+
+```{r}
+# Rename variables
+churn <- churn |> rename(
+ "Contract_Month_to_month" = "Contract_Month-to-month", 
+ "Contract_One_year" = "Contract_One year", 
+ "Contract_Two_year" = "Contract_Two year", 
+ "PaymentMethod_Bank_transfer" = "PaymentMethod_Bank transfer (automatic)",
+ "PaymentMethod_Electronic_check" = "PaymentMethod_Electronic check", 
+ "PaymentMethod_Credit_card" = "PaymentMethod_Credit card (automatic)",
+ "PaymentMethod_Electronic_check" = "PaymentMethod_Electronic check",
+ "PaymentMethod_Mailed_check" = "PaymentMethod_Mailed check", 
+ "AnneeFidelite_1" = "AnneeFidelite_1 an", 
+ "AnneeFidelite_2" = "AnneeFidelite_2 ans", 
+ "AnneeFidelite_3" = "AnneeFidelite_3 ans", 
+ "AnneeFidelite_4" = "AnneeFidelite_4 ans", 
+ "ServiceSup_No_internet_service" = "ServiceSup_No internet service"
+)
+
+
+```
+
+
+```{r}
+reg_log <- glm(Churn ~ ., data = churn, family = "binomial")
+summary(reg_log)
+
+```
+
+
+```{r}
+churn <- churn |> 
+  select(- c(Contract_Two_year, PaymentMethod_Mailed_check, 
+         AnneeFidelite_4, ServiceSup_Yes))
+```
+
+
+```{r}
+path.save <- here::here("data", "process")
+
+write.csv(churn,
+          paste(path.save,"churn_final_version2.csv", sep = "/"),
+          row.names = F)
+
+```
